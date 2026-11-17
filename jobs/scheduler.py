@@ -565,6 +565,9 @@ def start_scheduler():
         scheduler.add_job(func=send_lms_expiry_reminders,  trigger="cron",     hour=9, minute=5)
         scheduler.add_job(func=run_pms_compliance_check,   trigger="cron",     hour=9, minute=30)
         scheduler.add_job(func=run_pms_recurring_assignments, trigger="cron",  hour=8, minute=0)
+        from routes import sales as _sales
+        scheduler.add_job(func=_sales.run_sales_alerts,    trigger="interval", minutes=30)   # appointment / follow-up / missing-report alerts
+        scheduler.add_job(func=_sales.purge_old_sales_media, trigger="cron",   hour=3, minute=15)   # retention of selfies + GPS
         scheduler.start()
         print("Background Job Scheduler initialized successfully.")
     except Exception as e:

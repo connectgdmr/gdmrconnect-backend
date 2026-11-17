@@ -109,6 +109,16 @@ work_plans_col = db["work_plans"]
 # Assigned work: created by anyone, deadline mandatory, one or more assignees who post a daily status + remarks.
 work_tasks_col = db["work_tasks"]
 
+# ── Sales Activity & Field Visits ─────────────────────────────────────────────
+sales_leads_col        = db["sales_leads"]
+sales_appointments_col = db["sales_appointments"]
+sales_visits_col       = db["sales_visits"]
+sales_followups_col    = db["sales_followups"]
+sales_settings_col     = db["sales_settings"]
+sales_audit_col        = db["sales_audit"]
+sales_notifs_col       = db["sales_notifs"]
+sales_consents_col     = db["sales_consents"]
+
 # ── Clients ───────────────────────────────────────────────────────────────────
 clients_col       = db["clients"]
 # Unified folders+files for a client's "Drive" — one collection so "list this
@@ -242,6 +252,11 @@ except Exception as _emp_code_err:
 try:
     work_tasks_col.create_index("assignees.user_id", background=True)
     work_tasks_col.create_index("deadline", background=True)
+    sales_leads_col.create_index("owner_id", background=True)
+    sales_visits_col.create_index([("owner_id", 1), ("date", -1)], background=True)
+    sales_appointments_col.create_index([("owner_id", 1), ("date", 1)], background=True)
+    sales_followups_col.create_index([("owner_id", 1), ("due_date", 1)], background=True)
+    sales_notifs_col.create_index([("user_id", 1), ("created_at", -1)], background=True)
     users_col.create_index("email", background=True)
     users_col.create_index("role", background=True)
     users_col.create_index("department", background=True)
