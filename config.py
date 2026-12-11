@@ -52,6 +52,13 @@ COE_PREFIX        = os.getenv("COE_PREFIX", "EMC")
 # starts at 12; set COE_START_NUMBER on Railway if HR has already issued more letters by hand.
 # Only read the first time a certificate is generated.
 COE_START_NUMBER  = int(os.getenv("COE_START_NUMBER", "12") or 12)
+# Contractual-employment certificate (sample code in the template: EMC24 → next is 25) and
+# Internship certificate (sample code INC10 → next is 11). Separate running numbers; each only
+# read the first time that type is generated.
+COE_CONTRACT_PREFIX = os.getenv("COE_CONTRACT_PREFIX", "EMC")
+COE_CONTRACT_START  = int(os.getenv("COE_CONTRACT_START", "25") or 25)
+COE_INTERN_PREFIX   = os.getenv("COE_INTERN_PREFIX", "INC")
+COE_INTERN_START    = int(os.getenv("COE_INTERN_START", "11") or 11)
 COE_SIGNATORY_NAME        = os.getenv("COE_SIGNATORY_NAME", "Sarah Mitchell" if DEMO_MODE else "Jofin Mejo Jacob")
 COE_SIGNATORY_DESIGNATION = os.getenv("COE_SIGNATORY_DESIGNATION", "Managing Director" if DEMO_MODE else "Head Of Human Resources")
 COE_DEFAULT_POSTING       = os.getenv("COE_DEFAULT_POSTING", "Thiruvananthapuram office")

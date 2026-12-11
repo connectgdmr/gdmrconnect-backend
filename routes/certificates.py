@@ -33,7 +33,8 @@ from pymongo import ReturnDocument
 from flask import Blueprint, request, jsonify, send_file
 
 from config import (IST, DASHBOARD_URL, COE_PREFIX, COE_START_NUMBER, COE_SIGNATORY_NAME,
-                    COE_SIGNATORY_DESIGNATION, COE_DEFAULT_POSTING)
+                    COE_SIGNATORY_DESIGNATION, COE_DEFAULT_POSTING,
+                    COE_CONTRACT_PREFIX, COE_CONTRACT_START, COE_INTERN_PREFIX, COE_INTERN_START)
 from database import certificates_col, certificate_audit_col, certificate_verifications_col, users_col, counters_col
 from decorators import token_required
 from extensions import limiter
@@ -44,6 +45,22 @@ _DEMO = os.getenv("DEMO_MODE", "").strip().lower() in ("1", "true", "yes")   # s
 
 ORG_NAME = "aieque Trademark Services L.L.C" if _DEMO else "GDMR Foundation"
 CERT_TITLE = "Relieving cum Service Certificate"
+# Three approved templates. Which one applies follows the employee's employment type
+# (Permanent/Consultant → service, Contract → contract, Internship → intern); each has its own running number.
+CERT_TYPES = {
+    "service":  {"title": CERT_TITLE,                  "prefix": COE_PREFIX,          "start": COE_START_NUMBER,  "counter": "coe_seq",          "file": "Relieving_Service_Certificate", "label": "Permanent employee"},
+    "contract": {"title": CERT_TITLE,                  "prefix": COE_CONTRACT_PREFIX, "start": COE_CONTRACT_START, "counter": "coe_contract_seq", "file": "Relieving_Service_Certificate_Contract", "label": "Contractual employee"},
+    "intern":   {"title": "Certificate of Internship", "prefix": COE_INTERN_PREFIX,   "start": COE_INTERN_START,   "counter": "coe_intern_seq",   "file": "Internship_Certificate", "label": "Intern"},
+}
+
+
+def _type_for(emp):
+    et = emp.get("employment_type") or "Permanent"
+    return "contract" if et == "Contract" else "intern" if et == "Internship" else "service"
+
+
+def _ctype(cert):
+    return cert.get("cert_type") if cert.get("cert_type") in CERT_TYPES else "service"      # older records are all "service"
 SALUTATIONS = {"Mr.": ("he", "his", "him"), "Ms.": ("she", "her", "her"), "Mx.": ("they", "their", "them")}
 STATUSES = ("active", "revoked", "superseded")
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
@@ -91,11 +108,16 @@ def _verify_url(token):
     return f"{DASHBOARD_URL.rstrip('/')}/verify/{token}"
 
 
-def _next_reference():
-    """EMC12, EMC13, … — one running number (not reset each year), as on the approved template."""
-    counters_col.update_one({"_id": "coe_seq"}, {"$setOnInsert": {"seq": COE_START_NUMBER - 1}}, upsert=True)
-    doc = counters_col.find_one_and_update({"_id": "coe_seq"}, {"$inc": {"seq": 1}}, return_document=ReturnDocument.AFTER)
-    return f"{COE_PREFIX}{doc['seq']}"
+def _next_reference(cert_type="service"):
+    """EMC12, EMC13, … (service) · EMC25, … (contract) · INC11, … (intern) — a running number per type, not reset each year.
+    A number that already exists is skipped, so two types sharing the EMC prefix can never clash."""
+    t = CERT_TYPES[cert_type]
+    counters_col.update_one({"_id": t["counter"]}, {"$setOnInsert": {"seq": t["start"] - 1}}, upsert=True)
+    while True:
+        doc = counters_col.find_one_and_update({"_id": t["counter"]}, {"$inc": {"seq": 1}}, return_document=ReturnDocument.AFTER)
+        ref = f"{t['prefix']}{doc['seq']}"
+        if not certificates_col.find_one({"reference_no": ref}, {"_id": 1}):
+            return ref
 
 
 def _audit(cert, action, user, reason=None, prev=None, new=None, extra=None):
@@ -111,11 +133,14 @@ def _audit(cert, action, user, reason=None, prev=None, new=None, extra=None):
 def _serialize(c, names=None):
     names = names or {}
     out = {k: c.get(k) for k in (
-        "reference_no", "employee_id", "employee_name", "employee_code", "designation", "department",
+        "reference_no", "cert_type", "employee_id", "employee_name", "employee_code", "designation", "department",
         "date_of_joining", "last_working_date", "issue_date", "signatory_name", "signatory_designation", "salutation", "posted_at",
         "status", "replaces", "superseded_by", "reissue_reason", "revoke_reason", "verify_count",
     )}
     out["_id"] = str(c["_id"])
+    out["cert_type"] = _ctype(c)
+    out["title"] = CERT_TYPES[out["cert_type"]]["title"]
+    out["type_label"] = CERT_TYPES[out["cert_type"]]["label"]
     for f in ("issued_at", "revoked_at", "superseded_at", "last_verified_at"):
         v = c.get(f)
         out[f] = v.isoformat() if isinstance(v, datetime) else None
@@ -176,11 +201,11 @@ def eligible_employees():
     active_for = {c["employee_id"] for c in certificates_col.find({"status": "active"}, {"employee_id": 1})}
     rows = []
     for e in users_col.find({"role": {"$in": ["employee", "manager"]}, "resignation.last_working_day": {"$ne": None}},
-                            {"name": 1, "doj": 1, "position": 1, "department": 1, "employee_code": 1, "resignation": 1, "role": 1}):
+                            {"name": 1, "doj": 1, "position": 1, "department": 1, "employee_code": 1, "resignation": 1, "role": 1, "employment_type": 1}):
         snap, _ = _employee_snapshot(e, allow_future=True)
         if snap:
             on_notice = snap["last_working_date"] > _today().isoformat()
-            rows.append({"_id": str(e["_id"]), **snap, "on_notice": on_notice,
+            rows.append({"_id": str(e["_id"]), **snap, "on_notice": on_notice, "cert_type": _type_for(e),
                          "has_active_certificate": str(e["_id"]) in active_for})
     rows.sort(key=lambda r: (r["on_notice"], r["employee_name"].lower()))     # ready first, serving-notice after
     return jsonify(rows), 200
@@ -195,7 +220,8 @@ def certificate_defaults():
     if not _can_view(request.user):
         return _deny()
     return jsonify({"signatory_name": COE_SIGNATORY_NAME, "signatory_designation": COE_SIGNATORY_DESIGNATION,
-                    "posted_at": COE_DEFAULT_POSTING, "salutations": list(SALUTATIONS), "title": CERT_TITLE}), 200
+                    "posted_at": COE_DEFAULT_POSTING, "salutations": list(SALUTATIONS), "title": CERT_TITLE,
+                    "types": {k: {"title": v["title"], "label": v["label"]} for k, v in CERT_TYPES.items()}}), 200
 
 
 @bp.route("/api/admin/certificates", methods=["GET"])
@@ -218,9 +244,13 @@ def _issue(user, emp, signatory_name, signatory_designation, salutation, posted_
     snap, err = _employee_snapshot(emp)
     if err:
         return None, err
+    ctype = _type_for(emp)
+    if ctype == "intern":
+        posted_at = ""                      # the internship template has no posting line
     cert = {
         **snap,
-        "reference_no": _next_reference(),
+        "cert_type": ctype,
+        "reference_no": _next_reference(ctype),
         "token": secrets.token_urlsafe(24),
         "employee_id": str(emp["_id"]),
         "issue_date": _today().isoformat(),
@@ -384,7 +414,9 @@ def build_pdf(cert):
     RED, INK, MUTED = colors.HexColor("#ed2224"), colors.black, colors.HexColor("#555555")
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
-    c.setTitle(f"{CERT_TITLE} {cert['reference_no']}")
+    ctype = _ctype(cert)
+    title = CERT_TYPES[ctype]["title"]
+    c.setTitle(f"{title} {cert['reference_no']}")
     c.setAuthor(ORG_NAME)
 
     # letterhead logo — top-right, flush with the top edge like the approved template
@@ -403,8 +435,8 @@ def build_pdf(cert):
 
     # title (bold, underlined, centred)
     c.setFont("Helvetica-Bold", 12.5)
-    c.drawCentredString(W / 2, H - 209, CERT_TITLE)
-    tw = stringWidth(CERT_TITLE, "Helvetica-Bold", 12.5)
+    c.drawCentredString(W / 2, H - 209, title)
+    tw = stringWidth(title, "Helvetica-Bold", 12.5)
     c.setLineWidth(0.9)
     c.line(W / 2 - tw / 2, H - 212.5, W / 2 + tw / 2, H - 212.5)
 
@@ -413,9 +445,14 @@ def build_pdf(cert):
     subj, poss, obj = SALUTATIONS[sal]
     start, end = _fmt(_parse_day(cert["date_of_joining"])), _fmt(_parse_day(cert["last_working_date"]))
     posted = (cert.get("posted_at") or "").strip()
-    p1 = (f"This is to certify that {sal} {_esc(cert['employee_name'])} was employed with {ORG_NAME} from {start} to {end}. "
-          f"During {poss} tenure with the organization, {subj} worked in the capacity of {_esc(cert['designation'])}"
-          + (f" and was posted at our {_esc(posted)}" if posted else "") + ".")
+    if ctype == "intern":
+        p1 = (f"This is to certify that {sal} {_esc(cert['employee_name'])} has successfully completed an internship with {ORG_NAME} "
+              f"from {start} to {end}. Throughout {poss} Internship, {subj} demonstrated competence in fulfilling {poss} responsibilities.")
+    else:
+        basis = " on a contractual basis" if ctype == "contract" else ""
+        p1 = (f"This is to certify that {sal} {_esc(cert['employee_name'])} was employed{basis} with {ORG_NAME} from {start} to {end}. "
+              f"During {poss} tenure with the organization, {subj} worked in the capacity of {_esc(cert['designation'])}"
+              + (f" and was posted at our {_esc(posted)}" if posted else "") + ".")
     p2 = f"We appreciate {poss} contributions to the organization and wish {obj} the very best in all {poss} future endeavors."
     body = ParagraphStyle("body", fontName="Helvetica", fontSize=12, leading=19.5, textColor=INK)
     y = H - 248
@@ -501,7 +538,7 @@ def certificate_pdf(cert_id):
     _audit(cert, "downloaded", request.user, new=cert["status"])
     safe = re.sub(r"[^A-Za-z0-9_-]+", "_", cert["employee_name"]).strip("_") or "Employee"
     return send_file(build_pdf(cert), mimetype="application/pdf", as_attachment=True,
-                     download_name=f"Relieving_Service_Certificate_{safe}_{cert['reference_no']}.pdf")
+                     download_name=f"{CERT_TYPES[_ctype(cert)]['file']}_{safe}_{cert['reference_no']}.pdf")
 
 
 # ── PUBLIC verification (no login) ───────────────────────────────────────────
@@ -530,7 +567,7 @@ def public_verify(token):
     certificates_col.update_one({"_id": cert["_id"]}, {"$inc": {"verify_count": 1}, "$set": {"last_verified_at": now}})
     certificate_verifications_col.insert_one({"reference_no": cert["reference_no"], "status": status, "at": now})
 
-    out = {"status": status, "organisation": ORG_NAME, "certificate_title": CERT_TITLE, "reference_no": cert["reference_no"],
+    out = {"status": status, "organisation": ORG_NAME, "certificate_title": CERT_TYPES[_ctype(cert)]["title"], "reference_no": cert["reference_no"],
            "issue_date": cert.get("issue_date"), "checked_at": now.isoformat()}
     if status == "verified":
         out.update({
