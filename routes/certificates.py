@@ -572,6 +572,7 @@ def public_verify(token):
     if status == "verified":
         out.update({
             "employee_name": cert["employee_name"], "designation": cert["designation"],
+            "cert_type": _ctype(cert), "employment_type": {"service": "Permanent", "contract": "Contractual", "intern": "Internship"}[_ctype(cert)],
             "date_of_joining": cert["date_of_joining"], "last_working_date": cert["last_working_date"],
         })
     elif status == "revoked" and isinstance(cert.get("revoked_at"), datetime):
