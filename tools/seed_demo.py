@@ -61,6 +61,8 @@ def seed(app, db, log=print):
         return u
 
     admin = mk("Sarah Mitchell", "admin", "Administration", "Managing Director", email=f"admin@{DOMAIN}", doj="2019-03-01")
+    demo_admin = mk("Demo Admin", "admin", "Administration", "Administrator", "DEM-001", email=f"demoadmin@{DOMAIN}", doj="2019-03-01")
+    db["users"].update_one({"_id": demo_admin["_id"]}, {"$set": {"password": bcrypt.hashpw(b"Demo@2026", bcrypt.gensalt(8)).decode()}})
     mgr_ops = mk("Omar Al Farsi", "manager", "Trademark Operations", "Head of Trademark Operations", "DEM-002", email=f"manager@{DOMAIN}", doj="2020-02-10")
     mgr_cs = mk("Layla Hassan", "manager", "Client Success", "Client Success Manager", "DEM-003", doj="2020-09-14")
     mgr_fin = mk("Rahul Menon", "manager", "Finance & Accounts", "Finance Manager", "DEM-004", doj="2021-01-18")
@@ -357,6 +359,7 @@ MINIMAL_ACCOUNTS = [
     ("manager", "Demo Manager", "Operations", "Manager"),
     ("employee", "Demo Employee", "Operations", "Employee"),
     ("owner", "Demo Owner", "Management", "Managing Director"),
+    ("demoadmin", "Demo Admin", "Administration", "Administrator"),
 ]
 
 # UAE public holidays (reference data, editable in the Holiday Calendar). Dates that follow the moon are the expected
@@ -386,7 +389,7 @@ def seed_minimal(app, db, log=print):
     ids = {}
     for key, name, dept, position in MINIMAL_ACCOUNTS:
         u = {"name": name, "email": f"{key}@demo-company.com", "password": pw, "password_changed": True,
-             "role": key, "department": dept, "position": position, "location": "Dubai Head Office",
+             "role": "admin" if key == "demoadmin" else key, "department": dept, "position": position, "location": "Dubai Head Office",
              "employee_code": f"DEM-00{len(ids) + 1}", "doj": (today - timedelta(days=60)).isoformat(), "shift": "general",
              "employment_type": "Permanent", "contract_months": None, "manager_id": ids.get("manager") if key == "employee" else None,
              "created_at": datetime.now(timezone.utc), "late_checkin_count_monthly": 0, "last_late_checkin_month": None,
