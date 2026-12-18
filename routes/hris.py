@@ -1,5 +1,5 @@
 """
-routes/hris.py - aieque HRIS (UAE) extensions.
+routes/hris.py - Demo HRMS (UAE) extensions.
 
 DEMO DEPLOYMENT ONLY: app_new.py registers this blueprint only when DEMO_MODE is on, so the production GDMR Connect
 server never exposes any of these routes. Everything here is additive: it reads/writes its own collections
@@ -453,9 +453,9 @@ def ensure_department(name):
 
 def _next_code():
     hi = 0
-    for u in users_col.find({"employee_code": {"$regex": r"^AIQ-\d+$"}}, {"employee_code": 1}):
+    for u in users_col.find({"employee_code": {"$regex": r"^DEM-\d+$"}}, {"employee_code": 1}):
         hi = max(hi, int(u["employee_code"].split("-")[1]))
-    return f"AIQ-{hi + 1:03d}"
+    return f"DEM-{hi + 1:03d}"
 
 
 def _sync_payroll(emp_id, sal, actor):
@@ -824,7 +824,7 @@ def import_template():
         cell.fill = PatternFill("solid", fgColor="1F7A8C" if "*" in str(cell.value) else "64748B")
     for i in range(1, len(IMPORT_COLS) + 1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 24
-    ws.append(["Aisha Khan", "aisha.khan@example.com", "Operations", "Accountant", st["offices"][0]["name"], "manager@aieque.com", "Permanent", "01/03/2026", 6, "", 30,
+    ws.append(["Aisha Khan", "aisha.khan@example.com", "Operations", "Accountant", st["offices"][0]["name"], "manager@demo-company.com", "Permanent", "01/03/2026", 6, "", 30,
                "1001", "14/05/1992", "Female", "Pakistani", "Married", "501234567", "Omar Khan", "Spouse", "507654321", "784-1992-1234567-1", "31/12/2028",
                "P1234567", "30/06/2030", "15/09/2027", 8000, 3000, 1000, 500, "Emirates NBD", "AE070331234567890123456", "No"])
     ws.freeze_panes = "A2"
@@ -856,7 +856,7 @@ def import_template():
     buf = io.BytesIO()
     wb.save(buf)
     return Response(buf.getvalue(), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": "attachment; filename=aieque-employee-import-template.xlsx"})
+                    headers={"Content-Disposition": "attachment; filename=employee-import-template.xlsx"})
 
 
 def _row_to_profile(r, mgr_lookup):

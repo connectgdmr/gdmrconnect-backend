@@ -4,7 +4,7 @@ seed_demo.py — fill a DEMO database with fake data for a sales demo.
 Run it against a SEPARATE database only:
 
     set MONGO_URI=<atlas uri>
-    set MONGO_DB_NAME=aieque_demo
+    set MONGO_DB_NAME=hrms_demo
     set DEMO_MODE=1
     set SECRET_KEY=<anything long>
     python tools/seed_demo.py
@@ -21,8 +21,8 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 DEMO_PASSWORD = "Demo@12345"
-COMPANY = "aieque Trademark Services L.L.C"
-DOMAIN = "aieque-demo.com"
+COMPANY = "Demo Company L.L.C"
+DOMAIN = "demo-company.com"
 
 
 def seed(app, db, log=print):
@@ -61,9 +61,9 @@ def seed(app, db, log=print):
         return u
 
     admin = mk("Sarah Mitchell", "admin", "Administration", "Managing Director", email=f"admin@{DOMAIN}", doj="2019-03-01")
-    mgr_ops = mk("Omar Al Farsi", "manager", "Trademark Operations", "Head of Trademark Operations", "AIQ-002", email=f"manager@{DOMAIN}", doj="2020-02-10")
-    mgr_cs = mk("Layla Hassan", "manager", "Client Success", "Client Success Manager", "AIQ-003", doj="2020-09-14")
-    mgr_fin = mk("Rahul Menon", "manager", "Finance & Accounts", "Finance Manager", "AIQ-004", doj="2021-01-18")
+    mgr_ops = mk("Omar Al Farsi", "manager", "Trademark Operations", "Head of Trademark Operations", "DEM-002", email=f"manager@{DOMAIN}", doj="2020-02-10")
+    mgr_cs = mk("Layla Hassan", "manager", "Client Success", "Client Success Manager", "DEM-003", doj="2020-09-14")
+    mgr_fin = mk("Rahul Menon", "manager", "Finance & Accounts", "Finance Manager", "DEM-004", doj="2021-01-18")
     mid = lambda u: str(u["_id"])
 
     staff_spec = [
@@ -85,11 +85,11 @@ def seed(app, db, log=print):
     staff = []
     for i, (name, dept, pos, m, force) in enumerate(staff_spec):
         email = f"employee@{DOMAIN}" if i == 0 else None
-        staff.append(mk(name, "employee", dept, pos, f"AIQ-{10 + i:03d}", mgr=mid(m), email=email))
+        staff.append(mk(name, "employee", dept, pos, f"DEM-{10 + i:03d}", mgr=mid(m), email=email))
     # one person serving notice, one who has left (shows the exit flow + certificates)
-    notice = mk("Victor Alvarez", "employee", "Client Success", "Account Executive", "AIQ-030", mgr=mid(mgr_cs), doj="2022-04-04",
+    notice = mk("Victor Alvarez", "employee", "Client Success", "Account Executive", "DEM-030", mgr=mid(mgr_cs), doj="2022-04-04",
                 resignation={"notice_date": D(-12), "last_working_day": D(18), "reason": "Relocating"})
-    left = mk("Zainab Qureshi", "employee", "Finance & Accounts", "Accounts Executive", "AIQ-031", mgr=mid(mgr_fin), doj="2021-06-01",
+    left = mk("Zainab Qureshi", "employee", "Finance & Accounts", "Accounts Executive", "DEM-031", mgr=mid(mgr_fin), doj="2021-06-01",
               resignation={"notice_date": D(-60), "last_working_day": D(-10), "reason": "Higher studies"})
     everyone = [mgr_ops, mgr_cs, mgr_fin] + staff + [notice]
     log(f"users: {db['users'].count_documents({})}")
@@ -215,7 +215,7 @@ def seed(app, db, log=print):
         db["goals"].insert_one({"user_id": mid(staff[0]), "title": title, "done": done, "done_by": [], "shared_with": [], "color": color, "notes": "",
                                 "start_date": D(-7), "deadline": dl, "created_at": now - timedelta(days=7)})
 
-    # ── clients (Aieque's own clients — fictional) ────────────────────────────
+    # ── clients (Demo's own clients — fictional) ────────────────────────────
     client_names = ["Al Noor Textiles", "Gulf Horizon Foods", "Desert Bloom Cosmetics", "Falcon Logistics", "Pearl Coast Hotels", "Sahara Tech Labs"]
     for cn in client_names:
         try:
@@ -272,7 +272,7 @@ def seed(app, db, log=print):
         api("put", f"/api/admin/payroll/salaries/{mid(u)}", {
             "basic": base, "da": round(base * 0.1), "hra": round(base * 0.4), "travel_allowance": 800, "other_allowance": 500,
             "pf": 0, "esi": 0, "lop": 0, "tds": 0, "other_deductions": 0, "professional_tax": 0, "gratuity": 0, "bonus": 0,
-            "designation": u["position"], "employee_code": u.get("employee_code") or "AIQ-001", "days_worked": 26,
+            "designation": u["position"], "employee_code": u.get("employee_code") or "DEM-001", "days_worked": 26,
             "bank_detail": "Emirates NBD ••••" + str(rnd.randint(1000, 9999)), "transaction_detail": "Complete",
         })
     for back_m in (2, 1):
@@ -351,12 +351,12 @@ def seed(app, db, log=print):
     return {"admin": admin, "manager": mgr_ops, "employee": staff[0]}
 
 
-MINIMAL_PASSWORD = "Aieque@2026"
+MINIMAL_PASSWORD = "Demo@2026"
 MINIMAL_ACCOUNTS = [
-    ("admin", "Aieque Admin", "Administration", "Admin"),
-    ("manager", "Aieque Manager", "Operations", "Manager"),
-    ("employee", "Aieque Employee", "Operations", "Employee"),
-    ("owner", "Aieque Owner", "Management", "Managing Director"),
+    ("admin", "Demo Admin", "Administration", "Admin"),
+    ("manager", "Demo Manager", "Operations", "Manager"),
+    ("employee", "Demo Employee", "Operations", "Employee"),
+    ("owner", "Demo Owner", "Management", "Managing Director"),
 ]
 
 # UAE public holidays (reference data, editable in the Holiday Calendar). Dates that follow the moon are the expected
@@ -374,7 +374,7 @@ UAE_HOLIDAYS = [
 
 
 def seed_minimal(app, db, log=print):
-    """The aieque client demo: ONLY three logins (admin, manager, employee) and no other data at all.
+    """The demo client demo: ONLY three logins (admin, manager, employee) and no other data at all.
     The client enters their own staff, leave, announcements and payroll while trying it out."""
     import bcrypt
     from config import IST
@@ -385,9 +385,9 @@ def seed_minimal(app, db, log=print):
     pw = bcrypt.hashpw(MINIMAL_PASSWORD.encode(), bcrypt.gensalt(8)).decode()
     ids = {}
     for key, name, dept, position in MINIMAL_ACCOUNTS:
-        u = {"name": name, "email": f"{key}@aieque.com", "password": pw, "password_changed": True,
+        u = {"name": name, "email": f"{key}@demo-company.com", "password": pw, "password_changed": True,
              "role": key, "department": dept, "position": position, "location": "Dubai Head Office",
-             "employee_code": f"AIQ-00{len(ids) + 1}", "doj": (today - timedelta(days=60)).isoformat(), "shift": "general",
+             "employee_code": f"DEM-00{len(ids) + 1}", "doj": (today - timedelta(days=60)).isoformat(), "shift": "general",
              "employment_type": "Permanent", "contract_months": None, "manager_id": ids.get("manager") if key == "employee" else None,
              "created_at": datetime.now(timezone.utc), "late_checkin_count_monthly": 0, "last_late_checkin_month": None,
              "failed_login_attempts": 0, "locked_until": None, "token_version": 0}
@@ -406,7 +406,7 @@ def main():
         sys.exit("Refusing to run: MONGO_DB_NAME must be a separate demo database, never attendance_db.")
     import app_new
     seed_minimal(app_new.app, app_new.db)
-    print(f"\nDone. Logins (password {MINIMAL_PASSWORD}):\n  admin@aieque.com\n  manager@aieque.com\n  employee@aieque.com")
+    print(f"\nDone. Logins (password {MINIMAL_PASSWORD}):\n  admin@demo-company.com\n  manager@demo-company.com\n  employee@demo-company.com")
 
 
 if __name__ == "__main__":

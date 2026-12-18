@@ -1,4 +1,4 @@
-# Aieque sales demo — go online (no database needed)
+# demo sales demo — go online (no database needed)
 
 Two new things, both from the SAME repos, both separate from production:
 
@@ -14,9 +14,9 @@ The demo starts EMPTY: only three logins, no sample data. Whatever the client en
 
 ## B. Demo site — Vercel: Add New Project -> same frontend repo
 Environment variables:
-- VITE_BRAND=aieque
+- VITE_BRAND=demo
 - VITE_API_URL=https://<railway-domain>/api
-Deploy. Share the Vercel link and these logins (password Aieque@2026): admin@aieque.com, manager@aieque.com, employee@aieque.com.
+Deploy. Share the Vercel link and these logins (password demo@2026): admin@demo.com, manager@demo.com, employee@demo.com.
 Modules shown: Dashboard, Attendance, Leave, Assets, Announcements, Payroll (+ Workforce / Departments for the admin). No chat, courses, special access, work or sales modules.
 
 ## After the visit
